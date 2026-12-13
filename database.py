@@ -9,6 +9,9 @@ import sqlite3
 
 DB_PATH = "timetracker.db"
 
+# Address of the customer, saved with the project (added later -> see create_tables)
+ADDRESS_COLUMNS = ["customer_street", "customer_zip", "customer_city", "customer_country"]
+
 
 def get_connection(db_path=DB_PATH):
     """Open a connection. row_factory lets us access columns by name: row['name']."""
@@ -36,7 +39,11 @@ def create_tables(db_path=DB_PATH):
             project_id TEXT PRIMARY KEY,
             name       TEXT NOT NULL,
             customer   TEXT NOT NULL,
-            budget     REAL
+            budget     REAL,
+            customer_street  TEXT,
+            customer_zip     TEXT,
+            customer_city    TEXT,
+            customer_country TEXT
         );
 
         CREATE TABLE IF NOT EXISTS time_entries (
@@ -51,6 +58,14 @@ def create_tables(db_path=DB_PATH):
             billable    INTEGER NOT NULL DEFAULT 1
         );
     """)
+
+    # Older databases were created without the address columns -> add them.
+    # Existing data stays as it is, the new columns are empty at first.
+    columns = [row["name"] for row in connection.execute("PRAGMA table_info(projects)")]
+    for column in ADDRESS_COLUMNS:
+        if column not in columns:
+            connection.execute(f"ALTER TABLE projects ADD COLUMN {column} TEXT")
+
     connection.commit()
     connection.close()
 
@@ -83,6 +98,21 @@ def add_project(project_id, name, customer, budget=None, db_path=DB_PATH):
     connection.execute(
         "INSERT OR REPLACE INTO projects (project_id, name, customer, budget) VALUES (?, ?, ?, ?)",
         (project_id, name, customer, budget),
+    )
+    connection.commit()
+    connection.close()
+
+
+def update_customer(project_id, customer, street, zip_code, city, country,
+                    db_path=DB_PATH):
+    """Change the customer name and address of a project."""
+    connection = get_connection(db_path)
+    connection.execute(
+        """UPDATE projects
+           SET customer = ?, customer_street = ?, customer_zip = ?,
+               customer_city = ?, customer_country = ?
+           WHERE project_id = ?""",
+        (customer, street, zip_code, city, country, project_id),
     )
     connection.commit()
     connection.close()
@@ -198,11 +228,38 @@ def get_finished_entries(project_id=None, person_id=None, db_path=DB_PATH):
     return [dict(row) for row in rows]
 
 
-def delete_entry(entry_id, db_path=DB_PATH):
+def get_entry(entry_id, db_path=DB_PATH):
+    """Return one entry as a dict, or None if the ID does not exist."""
     connection = get_connection(db_path)
-    connection.execute("DELETE FROM time_entries WHERE entry_id = ?", (entry_id,))
+    row = connection.execute(
+        "SELECT * FROM time_entries WHERE entry_id = ?", (entry_id,)
+    ).fetchone()
+    connection.close()
+    return dict(row) if row else None
+
+
+def update_entry(entry_id, project_id, description, end_time, hours, billable=True,
+                 db_path=DB_PATH):
+    """Change project, description, end time, hours and billable of an entry."""
+    connection = get_connection(db_path)
+    connection.execute(
+        """UPDATE time_entries
+           SET project_id = ?, description = ?, end_time = ?, hours = ?, billable = ?
+           WHERE entry_id = ?""",
+        (project_id, description, end_time, hours, int(billable), entry_id),
+    )
     connection.commit()
     connection.close()
+
+
+def delete_entry(entry_id, db_path=DB_PATH):
+    """Delete an entry. Return True if it was deleted, False if the ID does not exist."""
+    connection = get_connection(db_path)
+    cursor = connection.execute("DELETE FROM time_entries WHERE entry_id = ?", (entry_id,))
+    connection.commit()
+    deleted = cursor.rowcount > 0  # rowcount = number of deleted rows
+    connection.close()
+    return deleted
 
 
 if __name__ == "__main__":

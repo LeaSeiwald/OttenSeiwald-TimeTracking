@@ -97,6 +97,19 @@ class TestBudget(unittest.TestCase):
     def test_no_budget(self):
         self.assertEqual(check_budget_status(500, None), "no budget")
 
+    def test_budget_exactly_100_percent_is_warning(self):
+        # exactly 100 % is not yet "exceeded" (only more than 100 %)
+        self.assertEqual(check_budget_status(1000, 1000), "warning")
+
+    def test_budget_share(self):
+        self.assertAlmostEqual(calculate_budget_share(853, 1000), 85.3)
+
+    def test_budget_share_rounding(self):
+        self.assertAlmostEqual(calculate_budget_share(1, 3), 33.3)
+
+    def test_budget_share_no_budget(self):
+        self.assertEqual(calculate_budget_share(500, None), None)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -21,7 +21,7 @@ DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 def calculate_duration_minutes(start, end):
     """Return the duration in full minutes. Every started minute counts (rounded up)."""
     if end < start:
-        raise ValueError("End time must not be before start time")
+        raise ValueError("End time must not be before start time.")
     seconds = (end - start).total_seconds()
     return math.ceil(seconds / 60)
 
@@ -41,20 +41,21 @@ def format_datetime(dt):
     """Convert a datetime object into a string for the database."""
     return dt.strftime(DATETIME_FORMAT)
 
+
 # -----------------------------
 # Rates and costs
 # -----------------------------
 def get_rate_for_role(role, rates):
     """Return the hourly rate of a role from a dict like {'Developer': 90.0}."""
     if role not in rates:
-        raise KeyError(f"No hourly rate defined for role '{role}'")
+        raise KeyError(f"No hourly rate defined for role '{role}'.")
     return rates[role]
 
 
 def calculate_cost(hours, rate):
     """Return the cost of an entry: hours * hourly rate (rounded to 2 decimals)."""
     if hours < 0 or rate < 0:
-        raise ValueError("Hours and rate must not be negative")
+        raise ValueError("Hours and rate must not be negative.")
     return round(hours * rate, 2)
 
 
@@ -115,6 +116,7 @@ def check_budget_status(used, budget):
         return "warning"
     return "ok"
 
+
 def calculate_budget_share(used, budget):
     """Return how many percent of the budget are used, e.g. 85.3. None if no budget."""
     if budget is None or budget <= 0:
@@ -128,6 +130,7 @@ def calculate_budget_share(used, budget):
 def get_month(datetime_text):
     """Return the month of a datetime string: '2026-11-10 09:00:00' -> '2026-11'."""
     return datetime_text[:7]
+
 
 if __name__ == "__main__":
     # Only runs when this file is executed directly

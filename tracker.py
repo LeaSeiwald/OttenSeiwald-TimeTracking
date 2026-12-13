@@ -5,11 +5,14 @@ Connects calculations.py (math) with database.py (storage).
 The frontend (app.py) only calls functions from this file.
 """
 
-from datetime import datetime
+import csv
+import io
+from datetime import datetime, timedelta
 
 import database
+from seed_data import seed
 from calculations import (
-    calculate_duration_hours, calculate_cost, calculate_invoice_totals,
+    VAT_RATE, calculate_duration_hours, calculate_cost, calculate_invoice_totals,
     get_rate_for_role, check_budget_status, sum_costs_by,
     parse_datetime, format_datetime, calculate_budget_share, get_month,
 )
@@ -19,14 +22,42 @@ def _get_person_and_rate(person_id, db_path):
     """Helper: check the person ID and look up the hourly rate of their role."""
     person = database.get_person(person_id, db_path)
     if person is None:
-        raise ValueError(f"Unknown personal ID '{person_id}'")
+        raise ValueError(f"Unknown personal ID '{person_id}'.")
     rate = get_rate_for_role(person["role_name"], database.get_rates(db_path))
     return person, rate
 
 
 def _check_project(project_id, db_path):
     if database.get_project(project_id, db_path) is None:
-        raise ValueError(f"Unknown project ID '{project_id}'")
+        raise ValueError(f"Unknown project ID '{project_id}'.")
+
+
+# -----------------------------
+# Setup and master data
+# (app.py uses only this file, never database.py directly)
+# -----------------------------
+def prepare_database(db_path=database.DB_PATH):
+    """Create the tables. On the very first start also add the example data."""
+    database.create_tables(db_path)
+    if not database.get_persons(db_path):
+        seed(db_path)
+
+
+def get_persons(db_path=database.DB_PATH):
+    return database.get_persons(db_path)
+
+
+def get_person(person_id, db_path=database.DB_PATH):
+    return database.get_person(person_id, db_path)
+
+
+def get_projects(db_path=database.DB_PATH):
+    return database.get_projects(db_path)
+
+
+def get_role_names(db_path=database.DB_PATH):
+    """All role names in alphabetical order."""
+    return sorted(database.get_rates(db_path))
 
 
 # -----------------------------
@@ -36,11 +67,11 @@ def start_timer(person_id, project_id, description, billable=True,
                 now=None, db_path=database.DB_PATH):
     """Start a timer. A person can only have one running timer at a time."""
     if not description.strip():
-        raise ValueError("Please enter an activity description")
+        raise ValueError("Please enter an activity description.")
     person, rate = _get_person_and_rate(person_id, db_path)
     _check_project(project_id, db_path)
     if database.get_running_entry(person_id, db_path):
-        raise ValueError("A timer is already running for this person")
+        raise ValueError("A timer is already running for this person.")
 
     now = now or datetime.now()  # 'now' can be passed in for testing
     return database.insert_entry(
@@ -53,7 +84,7 @@ def stop_timer(person_id, now=None, db_path=database.DB_PATH):
     """Stop the running timer of a person and return the tracked hours."""
     entry = database.get_running_entry(person_id, db_path)
     if entry is None:
-        raise ValueError("No running timer for this person")
+        raise ValueError("No running timer for this person.")
 
     now = now or datetime.now()
     start = parse_datetime(entry["start_time"])
@@ -73,9 +104,9 @@ def add_manual_entry(person_id, project_id, description, work_date, hours,
                      billable=True, db_path=database.DB_PATH):
     """Add worked hours manually for a date (datetime.date)."""
     if not description.strip():
-        raise ValueError("Please enter an activity description")
+        raise ValueError("Please enter an activity description.")
     if hours <= 0:
-        raise ValueError("Hours must be greater than 0")
+        raise ValueError("Hours must be greater than 0.")
     person, rate = _get_person_and_rate(person_id, db_path)
     _check_project(project_id, db_path)
 
@@ -84,6 +115,53 @@ def add_manual_entry(person_id, project_id, description, work_date, hours,
         person_id, project_id, description, format_datetime(start),
         format_datetime(start), hours, rate, billable, db_path,
     )
+
+
+# -----------------------------
+# Edit entry
+# -----------------------------
+def update_entry(entry_id, project_id, description, hours, billable=True,
+                 db_path=database.DB_PATH):
+    """
+    Change an existing entry. The start time stays the same,
+    the end time is moved so that it matches the new hours.
+    """
+    if not description.strip():
+        raise ValueError("Please enter an activity description.")
+    if hours <= 0:
+        raise ValueError("Hours must be greater than 0.")
+    _check_project(project_id, db_path)
+    entry = database.get_entry(entry_id, db_path)
+    if entry is None:
+        raise ValueError(f"Entry #{entry_id} does not exist.")
+    if entry["end_time"] is None:
+        raise ValueError("A running timer cannot be edited. Please stop it first.")
+
+    start = parse_datetime(entry["start_time"])
+    end = start + timedelta(hours=hours)
+    database.update_entry(entry_id, project_id, description, format_datetime(end),
+                          hours, billable, db_path)
+
+
+# -----------------------------
+# Delete entry
+# -----------------------------
+def delete_entry(entry_id, db_path=database.DB_PATH):
+    """Delete an entry. Returns True if it existed, otherwise False."""
+    return database.delete_entry(entry_id, db_path)
+
+
+# -----------------------------
+# Customer
+# -----------------------------
+def update_customer(project_id, customer, street="", zip_code="", city="", country="",
+                    db_path=database.DB_PATH):
+    """Change the customer name and address of a project. The name is required."""
+    if not customer.strip():
+        raise ValueError("Please enter a customer name.")
+    _check_project(project_id, db_path)
+    database.update_customer(project_id, customer.strip(), street.strip(),
+                             zip_code.strip(), city.strip(), country.strip(), db_path)
 
 
 # -----------------------------
@@ -107,7 +185,7 @@ def create_invoice(project_id, person_id=None, db_path=database.DB_PATH):
     """
     project = database.get_project(project_id, db_path)
     if project is None:
-        raise ValueError(f"Unknown project ID '{project_id}'")
+        raise ValueError(f"Unknown project ID '{project_id}'.")
 
     entries = get_entries_with_costs(project_id, person_id, db_path)
     billable_entries = [e for e in entries if e["billable"]]
@@ -118,6 +196,55 @@ def create_invoice(project_id, person_id=None, db_path=database.DB_PATH):
         "lines": billable_entries,
         "totals": calculate_invoice_totals(billable_entries),
     }
+
+
+def get_customer_address(project):
+    """Address lines of the customer, only the filled-in parts: ['Ringstraße 1', '1010 Wien']."""
+    zip_and_city = f'{project["customer_zip"] or ""} {project["customer_city"] or ""}'.strip()
+    lines = [project["customer_street"], zip_and_city, project["customer_country"]]
+    return [line for line in lines if line]
+
+
+def create_invoice_csv(invoice):
+    """
+    Return the invoice (from create_invoice) as CSV text, separator ';':
+    header (customer, address, project, date, period), all lines, then the totals.
+    Only plain values, no formulas -> the file shows exactly the amounts of the invoice.
+    """
+    project = invoice["project"]
+    totals = invoice["totals"]
+    dates = [line["start_time"][:10] for line in invoice["lines"]]
+    address = get_customer_address(project)
+
+    buffer = io.StringIO()  # the csv module writes into a "file" in memory
+    writer = csv.writer(buffer, delimiter=";", lineterminator="\n")
+
+    # Header
+    writer.writerow(["INVOICE"])
+    writer.writerow(["Customer", project["customer"]])
+    if address:
+        writer.writerow(["Address", ", ".join(address)])
+    writer.writerow(["Project", f'{project["project_id"]} – {project["name"]}'])
+    writer.writerow(["Date", invoice["date"]])
+    if dates:
+        writer.writerow(["Period", f"{min(dates)} – {max(dates)}"])
+    writer.writerow([])
+
+    # Lines
+    writer.writerow(["Date", "Activity", "Person", "Role", "Hours", "Rate (€)", "Amount (€)"])
+    for line in invoice["lines"]:
+        writer.writerow([line["start_time"][:10], line["description"], line["person_name"],
+                         line["role_name"], f'{line["hours"]:.2f}', f'{line["rate"]:.2f}',
+                         f'{line["cost"]:.2f}'])
+    writer.writerow([])
+
+    # Totals: label in the column "Rate (€)", amount in the column "Amount (€)"
+    empty = [""] * 5
+    writer.writerow(empty + ["Total hours", f'{totals["total_hours"]:.2f}'])
+    writer.writerow(empty + ["Net", f'{totals["net"]:.2f}'])
+    writer.writerow(empty + [f"VAT {round(VAT_RATE * 100)} %", f'{totals["vat"]:.2f}'])
+    writer.writerow(empty + ["Total", f'{totals["gross"]:.2f}'])
+    return buffer.getvalue()
 
 
 # -----------------------------
@@ -142,9 +269,14 @@ def get_project_summary(db_path=database.DB_PATH):
     return summary
 
 
-def get_role_summary(db_path=database.DB_PATH):
-    """Hours and costs per role."""
-    entries = get_entries_with_costs(db_path=db_path)
+def get_role_summary(project_id=None, months=None, db_path=database.DB_PATH):
+    """
+    Hours and costs per role, optionally only for one project and/or
+    some months (list like ['2026-11', '2026-12']).
+    """
+    entries = get_entries_with_costs(project_id=project_id, db_path=db_path)
+    if months is not None:
+        entries = [e for e in entries if get_month(e["start_time"]) in months]
     return sum_costs_by(entries, "role_name")
 
 
@@ -186,7 +318,7 @@ def get_monthly_summary(project_id=None, db_path=database.DB_PATH):
 
 def get_budget_overview(project_id=None, db_path=database.DB_PATH):
     """
-    Sold budget vs. already worked value, for all projects with a budget
+    Sold budget vs. actual costs, for all projects with a budget
     (or only one project).
     """
     projects = [p for p in get_project_summary(db_path) if p["budget"]]
@@ -194,11 +326,11 @@ def get_budget_overview(project_id=None, db_path=database.DB_PATH):
         projects = [p for p in projects if p["project_id"] == project_id]
 
     sold = sum(p["budget"] for p in projects)
-    worked = round(sum(p["cost"] for p in projects), 2)
+    actual_costs = round(sum(p["cost"] for p in projects), 2)
     return {
         "sold": sold,
-        "worked": worked,
-        "remaining": round(sold - worked, 2),
-        "share": calculate_budget_share(worked, sold),
-        "status": check_budget_status(worked, sold),
+        "actual_costs": actual_costs,
+        "remaining": round(sold - actual_costs, 2),
+        "share": calculate_budget_share(actual_costs, sold),
+        "status": check_budget_status(actual_costs, sold),
     }

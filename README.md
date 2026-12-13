@@ -1,8 +1,6 @@
 # OttenSeiwald-TimeTracking
 Time Tracking Program in Python for Programming (FHTW 2026/27)
 
-to start enter in terminal
-
 User Stories
 
 What is your project about?
