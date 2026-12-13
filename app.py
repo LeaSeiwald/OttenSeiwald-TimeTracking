@@ -331,9 +331,9 @@ elif page == "Invoice":
     totals = invoice["totals"]
 
     # Customer address: only the parts that are filled in, one line each
-    zip_and_city = f'{project["customer_zip"] or ""} {project["customer_city"] or ""}'.strip()
-    address = [project["customer_street"], zip_and_city, project["customer_country"]]
-    address_text = "".join(f"  \n{line}" for line in address if line)
+    # (the same lines as in the CSV file)
+    address = tracker.get_customer_address(project)
+    address_text = "".join(f"  \n{line}" for line in address)
 
     if not invoice["lines"]:
         st.info("No billable entries for this project.")
@@ -372,8 +372,12 @@ elif page == "Invoice":
                           f'€ {totals["vat"]:,.2f}  \n'
                           f'#### € {totals["gross"]:,.2f}')
 
-        st.download_button("Download invoice (CSV)", df.to_csv(index=False, sep=";"),
-                           file_name=f"invoice_{project_id}.csv")
+        # Time sheet = only the lines (as before), invoice = header + lines + totals
+        col1, col2, _ = st.columns([1, 1, 2])
+        col1.download_button("⬇️ Download time sheet (CSV)", df.to_csv(index=False, sep=";"),
+                             file_name=f"timesheet_{project_id}.csv", width="stretch")
+        col2.download_button("⬇️ Download invoice (CSV)", tracker.create_invoice_csv(invoice),
+                             file_name=f"invoice_{project_id}.csv", width="stretch")
 
 
 # -----------------------------

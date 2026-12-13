@@ -4,6 +4,8 @@ setUp() creates a fresh test database before EVERY test,
 tearDown() deletes it afterwards -> your real data is never touched.
 """
 
+import csv
+import io
 import os
 import sqlite3
 import unittest
@@ -71,6 +73,42 @@ class TestTracker(unittest.TestCase):
         self.assertEqual(len(invoice["lines"]), 1)
         self.assertEqual(invoice["totals"]["net"], 180.0)
         self.assertEqual(invoice["totals"]["gross"], 216.0)
+
+    def test_invoice_csv_has_header_lines_and_totals(self):
+        tracker.update_customer("P001", "Muster GmbH", "Ringstrasse 1", "1010", "Wien",
+                                "Austria", db_path=TEST_DB)
+        tracker.add_manual_entry("E002", "P001", "Coding", date(2026, 11, 10), 2,
+                                 db_path=TEST_DB)
+        tracker.add_manual_entry("E002", "P001", "Internal meeting", date(2026, 11, 12), 1,
+                                 billable=False, db_path=TEST_DB)
+        tracker.add_manual_entry("E002", "P001", "Testing; fixing", date(2026, 11, 12), 1,
+                                 db_path=TEST_DB)
+        invoice = tracker.create_invoice("P001", db_path=TEST_DB)
+        rows = list(csv.reader(io.StringIO(tracker.create_invoice_csv(invoice)),
+                               delimiter=";"))
+
+        self.assertEqual(rows[0], ["INVOICE"])
+        self.assertEqual(rows[1], ["Customer", "Muster GmbH"])
+        self.assertEqual(rows[2], ["Address", "Ringstrasse 1, 1010 Wien, Austria"])
+        self.assertEqual(rows[3], ["Project", "P001 – Webshop Relaunch"])
+        self.assertEqual(rows[5], ["Period", "2026-11-10 – 2026-11-12"])
+        self.assertIn(["2026-11-10", "Coding", "Max Gruber", "Developer", "2.00", "90.00",
+                       "180.00"], rows)
+        self.assertIn("Testing; fixing", rows[-6])  # ';' in a text does not break the row
+        self.assertNotIn("Internal meeting", str(rows))  # not billable -> not invoiced
+        self.assertEqual(rows[-4][5:], ["Total hours", "3.00"])
+        self.assertEqual(rows[-3][5:], ["Net", "270.00"])
+        self.assertEqual(rows[-2][5:], ["VAT 20 %", "54.00"])
+        self.assertEqual(rows[-1][5:], ["Total", "324.00"])
+
+    def test_invoice_csv_without_address_has_no_address_row(self):
+        tracker.add_manual_entry("E002", "P001", "Coding", date(2026, 11, 10), 2,
+                                 db_path=TEST_DB)
+        invoice = tracker.create_invoice("P001", db_path=TEST_DB)
+        rows = list(csv.reader(io.StringIO(tracker.create_invoice_csv(invoice)),
+                               delimiter=";"))
+        self.assertEqual(rows[2][0], "Project")
+        self.assertNotIn("Address", [row[0] for row in rows if row])
 
     def test_short_timer_counts_minutes(self):
         start = datetime(2026, 11, 10, 9, 0, 0)

@@ -5,12 +5,14 @@ Connects calculations.py (math) with database.py (storage).
 The frontend (app.py) only calls functions from this file.
 """
 
+import csv
+import io
 from datetime import datetime, timedelta
 
 import database
 from seed_data import seed
 from calculations import (
-    calculate_duration_hours, calculate_cost, calculate_invoice_totals,
+    VAT_RATE, calculate_duration_hours, calculate_cost, calculate_invoice_totals,
     get_rate_for_role, check_budget_status, sum_costs_by,
     parse_datetime, format_datetime, calculate_budget_share, get_month,
 )
@@ -194,6 +196,55 @@ def create_invoice(project_id, person_id=None, db_path=database.DB_PATH):
         "lines": billable_entries,
         "totals": calculate_invoice_totals(billable_entries),
     }
+
+
+def get_customer_address(project):
+    """Address lines of the customer, only the filled-in parts: ['Ringstraße 1', '1010 Wien']."""
+    zip_and_city = f'{project["customer_zip"] or ""} {project["customer_city"] or ""}'.strip()
+    lines = [project["customer_street"], zip_and_city, project["customer_country"]]
+    return [line for line in lines if line]
+
+
+def create_invoice_csv(invoice):
+    """
+    Return the invoice (from create_invoice) as CSV text, separator ';':
+    header (customer, address, project, date, period), all lines, then the totals.
+    Only plain values, no formulas -> the file shows exactly the amounts of the invoice.
+    """
+    project = invoice["project"]
+    totals = invoice["totals"]
+    dates = [line["start_time"][:10] for line in invoice["lines"]]
+    address = get_customer_address(project)
+
+    buffer = io.StringIO()  # the csv module writes into a "file" in memory
+    writer = csv.writer(buffer, delimiter=";", lineterminator="\n")
+
+    # Header
+    writer.writerow(["INVOICE"])
+    writer.writerow(["Customer", project["customer"]])
+    if address:
+        writer.writerow(["Address", ", ".join(address)])
+    writer.writerow(["Project", f'{project["project_id"]} – {project["name"]}'])
+    writer.writerow(["Date", invoice["date"]])
+    if dates:
+        writer.writerow(["Period", f"{min(dates)} – {max(dates)}"])
+    writer.writerow([])
+
+    # Lines
+    writer.writerow(["Date", "Activity", "Person", "Role", "Hours", "Rate (€)", "Amount (€)"])
+    for line in invoice["lines"]:
+        writer.writerow([line["start_time"][:10], line["description"], line["person_name"],
+                         line["role_name"], f'{line["hours"]:.2f}', f'{line["rate"]:.2f}',
+                         f'{line["cost"]:.2f}'])
+    writer.writerow([])
+
+    # Totals: label in the column "Rate (€)", amount in the column "Amount (€)"
+    empty = [""] * 5
+    writer.writerow(empty + ["Total hours", f'{totals["total_hours"]:.2f}'])
+    writer.writerow(empty + ["Net", f'{totals["net"]:.2f}'])
+    writer.writerow(empty + [f"VAT {round(VAT_RATE * 100)} %", f'{totals["vat"]:.2f}'])
+    writer.writerow(empty + ["Total", f'{totals["gross"]:.2f}'])
+    return buffer.getvalue()
 
 
 # -----------------------------
