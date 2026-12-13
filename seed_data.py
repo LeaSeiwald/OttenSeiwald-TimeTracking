@@ -90,7 +90,7 @@ HOLIDAYS = [date(2026, 12, 8)]
 
 
 def generate_entries():
-    """Create a list of realistic time entries (weekdays only)."""
+    #Create a list of realistic time entries (weekdays only).
     random.seed(42)  # same "random" data every time
     roles = dict(ROLES)
     entries = []
@@ -143,7 +143,7 @@ def seed(db_path=database.DB_PATH, with_entries=True):
 
 
 def insert_entries(entries, db_path=database.DB_PATH):
-    """Insert a list of generated entries into the database."""
+    #Insert a list of generated entries into the database.
     # executemany inserts all rows at once -> much faster than one by one
     rows = [(p, pr, d, format_datetime(s), format_datetime(e), h, r, b)
             for p, pr, d, s, e, h, r, b in entries]
@@ -159,22 +159,19 @@ def insert_entries(entries, db_path=database.DB_PATH):
 
 
 def add_new_entries(db_path=database.DB_PATH):
-    """
-    Add only the example entries after OLD_END_DATE to an existing database
-    and set the new budgets. Customer names and addresses are not changed.
-    Same random seed -> the entries up to OLD_END_DATE are identical to the
-    existing ones, so only the new days are added. Returns the number of added entries.
-    """
+        #Add only the example entries after OLD_END_DATE to an existing database
+        #and set the new budgets. Customer names and addresses are not changed.
+        #Same random seed -> the entries up to OLD_END_DATE are identical to the
+        #existing ones, so only the new days are added. Returns the number of added entries.
     first_day = OLD_END_DATE + timedelta(days=1)
     connection = database.get_connection(db_path)
-    # The Monday jour fixe is in the example data every week -> marker for "already added"
     existing = connection.execute(
         "SELECT COUNT(*) FROM time_entries WHERE start_time >= ? AND description = ?",
         (first_day.isoformat(), "Weekly jour fixe"),
     ).fetchone()[0]
     if existing:
         connection.close()
-        return 0  # already added -> do not add twice
+        return 0  
 
     for project_id, name, customer, budget in PROJECTS:
         connection.execute("UPDATE projects SET budget = ? WHERE project_id = ?",
@@ -189,7 +186,7 @@ def add_new_entries(db_path=database.DB_PATH):
 
 if __name__ == "__main__":
     database.create_tables()
-    if database.get_persons():  # database already filled -> only add the new days
+    if database.get_persons():  
         count = add_new_entries()
         print(f"{count} new entries added to", database.DB_PATH)
     else:

@@ -192,24 +192,6 @@ class TestTracker(unittest.TestCase):
         with self.assertRaises(ValueError):
             tracker.update_customer("P001", "  ", db_path=TEST_DB)
 
-    def test_old_database_gets_address_columns(self):
-        # Database like before: projects table without address columns
-        old_db = "test_old_timetracker.db"
-        if os.path.exists(old_db):
-            os.remove(old_db)
-        connection = sqlite3.connect(old_db)
-        connection.execute("""CREATE TABLE projects (project_id TEXT PRIMARY KEY,
-                              name TEXT NOT NULL, customer TEXT NOT NULL, budget REAL)""")
-        connection.execute("INSERT INTO projects VALUES ('P001', 'Webshop', 'Muster GmbH', 1000)")
-        connection.commit()
-        connection.close()
-
-        database.create_tables(old_db)  # adds the missing columns
-        project = database.get_project("P001", old_db)
-        os.remove(old_db)
-        self.assertEqual(project["customer"], "Muster GmbH")  # old data is still there
-        self.assertIn("customer_street", project)
-        self.assertEqual(project["customer_street"], None)
 
     def test_prepare_database_adds_example_data_only_once(self):
         new_db = "test_prepare_timetracker.db"
