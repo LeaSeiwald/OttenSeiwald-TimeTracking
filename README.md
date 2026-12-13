@@ -28,6 +28,7 @@ Optional features
 •	Billable vs. non-billable time: e.g. internal meetings that are tracked but not invoiced
 •	Export: invoices as PDF, time entries as Excel
 
+
 # Time Tracker – Project Documentation
 
 Project-oriented time tracking and invoicing for small teams.

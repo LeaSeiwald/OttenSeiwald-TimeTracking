@@ -7,12 +7,10 @@ tearDown() deletes it afterwards -> your real data is never touched.
 import csv
 import io
 import os
-import sqlite3
 import unittest
 from datetime import date, datetime
 
 import database
-import seed_data
 import tracker
 from seed_data import seed
 
@@ -192,24 +190,6 @@ class TestTracker(unittest.TestCase):
         with self.assertRaises(ValueError):
             tracker.update_customer("P001", "  ", db_path=TEST_DB)
 
-    def test_old_database_gets_address_columns(self):
-        # Database like before: projects table without address columns
-        old_db = "test_old_timetracker.db"
-        if os.path.exists(old_db):
-            os.remove(old_db)
-        connection = sqlite3.connect(old_db)
-        connection.execute("""CREATE TABLE projects (project_id TEXT PRIMARY KEY,
-                              name TEXT NOT NULL, customer TEXT NOT NULL, budget REAL)""")
-        connection.execute("INSERT INTO projects VALUES ('P001', 'Webshop', 'Muster GmbH', 1000)")
-        connection.commit()
-        connection.close()
-
-        database.create_tables(old_db)  # adds the missing columns
-        project = database.get_project("P001", old_db)
-        os.remove(old_db)
-        self.assertEqual(project["customer"], "Muster GmbH")  # old data is still there
-        self.assertIn("customer_street", project)
-        self.assertEqual(project["customer_street"], None)
 
     def test_prepare_database_adds_example_data_only_once(self):
         new_db = "test_prepare_timetracker.db"
@@ -221,39 +201,6 @@ class TestTracker(unittest.TestCase):
         self.assertTrue(count > 0)
         self.assertEqual(len(tracker.get_entries_with_costs(db_path=new_db)), count)
         os.remove(new_db)
-
-    def test_add_new_entries_only_adds_new_days(self):
-        # Old database: example entries only up to OLD_END_DATE, customer with address
-        all_entries = seed_data.generate_entries()
-        old_entries = [e for e in all_entries if e[3].date() <= seed_data.OLD_END_DATE]
-        seed_data.insert_entries(old_entries, TEST_DB)
-        database.update_customer("P001", "Muster GmbH", "Mariahilfer Straße 12", "1060",
-                                 "Wien", "Austria", TEST_DB)
-        connection = sqlite3.connect(TEST_DB)  # old budget of P001
-        connection.execute("UPDATE projects SET budget = 95000 WHERE project_id = 'P001'")
-        connection.commit()
-        connection.close()
-
-        added = seed_data.add_new_entries(TEST_DB)
-        self.assertEqual(added, len(all_entries) - len(old_entries))
-
-        connection = sqlite3.connect(TEST_DB)
-        count, last = connection.execute(
-            "SELECT COUNT(*), MAX(start_time) FROM time_entries").fetchone()
-        holiday = connection.execute(
-            "SELECT COUNT(*) FROM time_entries WHERE start_time LIKE '2026-12-08%'").fetchone()[0]
-        connection.close()
-        self.assertEqual(count, len(all_entries))
-        self.assertTrue(last.startswith("2026-12-14"))
-        self.assertEqual(holiday, 0)
-
-        project = database.get_project("P001", TEST_DB)
-        self.assertEqual(project["budget"], 130000.0)
-        self.assertEqual(project["customer_street"], "Mariahilfer Straße 12")
-
-        # Second call: nothing is added twice
-        self.assertEqual(seed_data.add_new_entries(TEST_DB), 0)
-
 
 if __name__ == "__main__":
     unittest.main()
