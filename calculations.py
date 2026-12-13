@@ -21,7 +21,7 @@ DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 def calculate_duration_minutes(start, end):
     """Return the duration in full minutes. Every started minute counts (rounded up)."""
     if end < start:
-        raise ValueError("End time must not be before start time")
+        raise ValueError("End time must not be before start time.")
     seconds = (end - start).total_seconds()
     return math.ceil(seconds / 60)
 
@@ -47,14 +47,14 @@ def format_datetime(dt):
 def get_rate_for_role(role, rates):
     """Return the hourly rate of a role from a dict like {'Developer': 90.0}."""
     if role not in rates:
-        raise KeyError(f"No hourly rate defined for role '{role}'")
+        raise KeyError(f"No hourly rate defined for role '{role}'.")
     return rates[role]
 
 
 def calculate_cost(hours, rate):
     """Return the cost of an entry: hours * hourly rate (rounded to 2 decimals)."""
     if hours < 0 or rate < 0:
-        raise ValueError("Hours and rate must not be negative")
+        raise ValueError("Hours and rate must not be negative.")
     return round(hours * rate, 2)
 
 

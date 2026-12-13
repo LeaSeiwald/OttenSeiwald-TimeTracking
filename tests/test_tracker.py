@@ -5,9 +5,11 @@ tearDown() deletes it afterwards -> your real data is never touched.
 """
 
 import os
+import sqlite3
 import unittest
 from datetime import date, datetime
 
+import database
 import tracker
 from seed_data import seed
 
@@ -75,6 +77,88 @@ class TestTracker(unittest.TestCase):
         tracker.start_timer("E002", "P001", "Quick fix", now=start, db_path=TEST_DB)
         hours = tracker.stop_timer("E002", now=stop, db_path=TEST_DB)
         self.assertEqual(hours, 0.05)
+
+
+    def test_monthly_summary(self):
+        # E002 = Developer (90 EUR/h), P001 has a budget of 95000 EUR
+        tracker.add_manual_entry("E002", "P001", "Coding", date(2026, 10, 5), 2,
+                                 db_path=TEST_DB)
+        tracker.add_manual_entry("E002", "P001", "Coding", date(2026, 11, 3), 1,
+                                 db_path=TEST_DB)
+        summary = tracker.get_monthly_summary(db_path=TEST_DB)
+        self.assertEqual(len(summary), 2)
+        self.assertEqual(summary[0]["month"], "2026-10")
+        self.assertEqual(summary[0]["cost"], 180.0)
+        self.assertEqual(summary[1]["month"], "2026-11")
+        self.assertEqual(summary[1]["cumulative_cost"], 270.0)
+        self.assertAlmostEqual(summary[1]["cumulative_share"], 0.3)  # 270 / 95000
+
+    def test_delete_entry(self):
+        entry_id = tracker.add_manual_entry("E002", "P001", "Coding", date(2026, 11, 10),
+                                            2, db_path=TEST_DB)
+        self.assertTrue(database.delete_entry(entry_id, TEST_DB))
+        self.assertEqual(len(tracker.get_entries_with_costs(db_path=TEST_DB)), 0)
+
+    def test_delete_unknown_entry_returns_false(self):
+        self.assertFalse(database.delete_entry(999, TEST_DB))
+
+    def test_update_entry_changes_hours_cost_and_end_time(self):
+        start = datetime(2026, 11, 10, 9, 0)
+        stop = datetime(2026, 11, 10, 10, 0)
+        entry_id = tracker.start_timer("E002", "P001", "Codng", now=start, db_path=TEST_DB)
+        tracker.stop_timer("E002", now=stop, db_path=TEST_DB)
+
+        tracker.update_entry(entry_id, "P002", "Coding", 2.5, db_path=TEST_DB)
+        entry = tracker.get_entries_with_costs(db_path=TEST_DB)[0]
+        self.assertEqual(entry["project_id"], "P002")
+        self.assertEqual(entry["description"], "Coding")
+        self.assertEqual(entry["hours"], 2.5)
+        self.assertEqual(entry["cost"], 225.0)  # 2.5 h * 90
+        self.assertEqual(entry["end_time"], "2026-11-10 11:30:00")  # 9:00 + 2.5 h
+
+    def test_update_entry_zero_hours_raises(self):
+        entry_id = tracker.add_manual_entry("E002", "P001", "Coding", date(2026, 11, 10),
+                                            2, db_path=TEST_DB)
+        with self.assertRaises(ValueError):
+            tracker.update_entry(entry_id, "P001", "Coding", 0, db_path=TEST_DB)
+
+    def test_update_unknown_entry_raises(self):
+        with self.assertRaises(ValueError):
+            tracker.update_entry(999, "P001", "Coding", 1, db_path=TEST_DB)
+
+
+    def test_update_customer(self):
+        tracker.update_customer("P001", "Muster AG", "Ringstrasse 1", "1010", "Wien",
+                                "Austria", db_path=TEST_DB)
+        project = database.get_project("P001", TEST_DB)
+        self.assertEqual(project["customer"], "Muster AG")
+        self.assertEqual(project["customer_street"], "Ringstrasse 1")
+        self.assertEqual(project["customer_zip"], "1010")
+        self.assertEqual(project["customer_city"], "Wien")
+        self.assertEqual(project["customer_country"], "Austria")
+
+    def test_update_customer_empty_name_raises(self):
+        with self.assertRaises(ValueError):
+            tracker.update_customer("P001", "  ", db_path=TEST_DB)
+
+    def test_old_database_gets_address_columns(self):
+        # Database like before: projects table without address columns
+        old_db = "test_old_timetracker.db"
+        if os.path.exists(old_db):
+            os.remove(old_db)
+        connection = sqlite3.connect(old_db)
+        connection.execute("""CREATE TABLE projects (project_id TEXT PRIMARY KEY,
+                              name TEXT NOT NULL, customer TEXT NOT NULL, budget REAL)""")
+        connection.execute("INSERT INTO projects VALUES ('P001', 'Webshop', 'Muster GmbH', 1000)")
+        connection.commit()
+        connection.close()
+
+        database.create_tables(old_db)  # adds the missing columns
+        project = database.get_project("P001", old_db)
+        os.remove(old_db)
+        self.assertEqual(project["customer"], "Muster GmbH")  # old data is still there
+        self.assertIn("customer_street", project)
+        self.assertEqual(project["customer_street"], None)
 
 
 if __name__ == "__main__":

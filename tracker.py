@@ -5,7 +5,7 @@ Connects calculations.py (math) with database.py (storage).
 The frontend (app.py) only calls functions from this file.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import database
 from calculations import (
@@ -19,14 +19,14 @@ def _get_person_and_rate(person_id, db_path):
     """Helper: check the person ID and look up the hourly rate of their role."""
     person = database.get_person(person_id, db_path)
     if person is None:
-        raise ValueError(f"Unknown personal ID '{person_id}'")
+        raise ValueError(f"Unknown personal ID '{person_id}'.")
     rate = get_rate_for_role(person["role_name"], database.get_rates(db_path))
     return person, rate
 
 
 def _check_project(project_id, db_path):
     if database.get_project(project_id, db_path) is None:
-        raise ValueError(f"Unknown project ID '{project_id}'")
+        raise ValueError(f"Unknown project ID '{project_id}'.")
 
 
 # -----------------------------
@@ -36,11 +36,11 @@ def start_timer(person_id, project_id, description, billable=True,
                 now=None, db_path=database.DB_PATH):
     """Start a timer. A person can only have one running timer at a time."""
     if not description.strip():
-        raise ValueError("Please enter an activity description")
+        raise ValueError("Please enter an activity description.")
     person, rate = _get_person_and_rate(person_id, db_path)
     _check_project(project_id, db_path)
     if database.get_running_entry(person_id, db_path):
-        raise ValueError("A timer is already running for this person")
+        raise ValueError("A timer is already running for this person.")
 
     now = now or datetime.now()  # 'now' can be passed in for testing
     return database.insert_entry(
@@ -53,7 +53,7 @@ def stop_timer(person_id, now=None, db_path=database.DB_PATH):
     """Stop the running timer of a person and return the tracked hours."""
     entry = database.get_running_entry(person_id, db_path)
     if entry is None:
-        raise ValueError("No running timer for this person")
+        raise ValueError("No running timer for this person.")
 
     now = now or datetime.now()
     start = parse_datetime(entry["start_time"])
@@ -73,9 +73,9 @@ def add_manual_entry(person_id, project_id, description, work_date, hours,
                      billable=True, db_path=database.DB_PATH):
     """Add worked hours manually for a date (datetime.date)."""
     if not description.strip():
-        raise ValueError("Please enter an activity description")
+        raise ValueError("Please enter an activity description.")
     if hours <= 0:
-        raise ValueError("Hours must be greater than 0")
+        raise ValueError("Hours must be greater than 0.")
     person, rate = _get_person_and_rate(person_id, db_path)
     _check_project(project_id, db_path)
 
@@ -84,6 +84,45 @@ def add_manual_entry(person_id, project_id, description, work_date, hours,
         person_id, project_id, description, format_datetime(start),
         format_datetime(start), hours, rate, billable, db_path,
     )
+
+
+# -----------------------------
+# Edit entry
+# -----------------------------
+def update_entry(entry_id, project_id, description, hours, billable=True,
+                 db_path=database.DB_PATH):
+    """
+    Change an existing entry. The start time stays the same,
+    the end time is moved so that it matches the new hours.
+    """
+    if not description.strip():
+        raise ValueError("Please enter an activity description.")
+    if hours <= 0:
+        raise ValueError("Hours must be greater than 0.")
+    _check_project(project_id, db_path)
+    entry = database.get_entry(entry_id, db_path)
+    if entry is None:
+        raise ValueError(f"Entry #{entry_id} does not exist.")
+    if entry["end_time"] is None:
+        raise ValueError("A running timer cannot be edited. Please stop it first.")
+
+    start = parse_datetime(entry["start_time"])
+    end = start + timedelta(hours=hours)
+    database.update_entry(entry_id, project_id, description, format_datetime(end),
+                          hours, billable, db_path)
+
+
+# -----------------------------
+# Customer
+# -----------------------------
+def update_customer(project_id, customer, street="", zip_code="", city="", country="",
+                    db_path=database.DB_PATH):
+    """Change the customer name and address of a project. The name is required."""
+    if not customer.strip():
+        raise ValueError("Please enter a customer name.")
+    _check_project(project_id, db_path)
+    database.update_customer(project_id, customer.strip(), street.strip(),
+                             zip_code.strip(), city.strip(), country.strip(), db_path)
 
 
 # -----------------------------
@@ -107,7 +146,7 @@ def create_invoice(project_id, person_id=None, db_path=database.DB_PATH):
     """
     project = database.get_project(project_id, db_path)
     if project is None:
-        raise ValueError(f"Unknown project ID '{project_id}'")
+        raise ValueError(f"Unknown project ID '{project_id}'.")
 
     entries = get_entries_with_costs(project_id, person_id, db_path)
     billable_entries = [e for e in entries if e["billable"]]
