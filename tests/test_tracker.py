@@ -10,6 +10,7 @@ import unittest
 from datetime import date, datetime
 
 import database
+import seed_data
 import tracker
 from seed_data import seed
 
@@ -78,9 +79,8 @@ class TestTracker(unittest.TestCase):
         hours = tracker.stop_timer("E002", now=stop, db_path=TEST_DB)
         self.assertEqual(hours, 0.05)
 
-
     def test_monthly_summary(self):
-        # E002 = Developer (90 EUR/h), P001 has a budget of 95000 EUR
+        # E002 = Developer (90 EUR/h), P001 has a budget of 130000 EUR
         tracker.add_manual_entry("E002", "P001", "Coding", date(2026, 10, 5), 2,
                                  db_path=TEST_DB)
         tracker.add_manual_entry("E002", "P001", "Coding", date(2026, 11, 3), 1,
@@ -91,16 +91,30 @@ class TestTracker(unittest.TestCase):
         self.assertEqual(summary[0]["cost"], 180.0)
         self.assertEqual(summary[1]["month"], "2026-11")
         self.assertEqual(summary[1]["cumulative_cost"], 270.0)
-        self.assertAlmostEqual(summary[1]["cumulative_share"], 0.3)  # 270 / 95000
+        self.assertAlmostEqual(summary[1]["cumulative_share"], 0.2)  # 270 / 130000
+
+    def test_role_summary_with_project_and_month_filter(self):
+        # E002 = Developer (90 EUR/h), E001 = Project Manager (120 EUR/h)
+        tracker.add_manual_entry("E002", "P001", "Coding", date(2026, 10, 5), 2,
+                                 db_path=TEST_DB)
+        tracker.add_manual_entry("E002", "P001", "Coding", date(2026, 11, 3), 1,
+                                 db_path=TEST_DB)
+        tracker.add_manual_entry("E001", "P002", "Planning", date(2026, 11, 3), 1,
+                                 db_path=TEST_DB)
+        summary = tracker.get_role_summary(project_id="P001", months=["2026-11"],
+                                           db_path=TEST_DB)
+        self.assertEqual(list(summary), ["Developer"])
+        self.assertEqual(summary["Developer"]["hours"], 1)
+        self.assertEqual(summary["Developer"]["cost"], 90.0)
 
     def test_delete_entry(self):
         entry_id = tracker.add_manual_entry("E002", "P001", "Coding", date(2026, 11, 10),
                                             2, db_path=TEST_DB)
-        self.assertTrue(database.delete_entry(entry_id, TEST_DB))
+        self.assertTrue(tracker.delete_entry(entry_id, TEST_DB))
         self.assertEqual(len(tracker.get_entries_with_costs(db_path=TEST_DB)), 0)
 
     def test_delete_unknown_entry_returns_false(self):
-        self.assertFalse(database.delete_entry(999, TEST_DB))
+        self.assertFalse(tracker.delete_entry(999, TEST_DB))
 
     def test_update_entry_changes_hours_cost_and_end_time(self):
         start = datetime(2026, 11, 10, 9, 0)
@@ -125,7 +139,6 @@ class TestTracker(unittest.TestCase):
     def test_update_unknown_entry_raises(self):
         with self.assertRaises(ValueError):
             tracker.update_entry(999, "P001", "Coding", 1, db_path=TEST_DB)
-
 
     def test_update_customer(self):
         tracker.update_customer("P001", "Muster AG", "Ringstrasse 1", "1010", "Wien",
@@ -159,6 +172,49 @@ class TestTracker(unittest.TestCase):
         self.assertEqual(project["customer"], "Muster GmbH")  # old data is still there
         self.assertIn("customer_street", project)
         self.assertEqual(project["customer_street"], None)
+
+    def test_prepare_database_adds_example_data_only_once(self):
+        new_db = "test_prepare_timetracker.db"
+        if os.path.exists(new_db):
+            os.remove(new_db)
+        tracker.prepare_database(new_db)
+        count = len(tracker.get_entries_with_costs(db_path=new_db))
+        tracker.prepare_database(new_db)  # second start: nothing is added
+        self.assertTrue(count > 0)
+        self.assertEqual(len(tracker.get_entries_with_costs(db_path=new_db)), count)
+        os.remove(new_db)
+
+    def test_add_new_entries_only_adds_new_days(self):
+        # Old database: example entries only up to OLD_END_DATE, customer with address
+        all_entries = seed_data.generate_entries()
+        old_entries = [e for e in all_entries if e[3].date() <= seed_data.OLD_END_DATE]
+        seed_data.insert_entries(old_entries, TEST_DB)
+        database.update_customer("P001", "Muster GmbH", "Mariahilfer Straße 12", "1060",
+                                 "Wien", "Austria", TEST_DB)
+        connection = sqlite3.connect(TEST_DB)  # old budget of P001
+        connection.execute("UPDATE projects SET budget = 95000 WHERE project_id = 'P001'")
+        connection.commit()
+        connection.close()
+
+        added = seed_data.add_new_entries(TEST_DB)
+        self.assertEqual(added, len(all_entries) - len(old_entries))
+
+        connection = sqlite3.connect(TEST_DB)
+        count, last = connection.execute(
+            "SELECT COUNT(*), MAX(start_time) FROM time_entries").fetchone()
+        holiday = connection.execute(
+            "SELECT COUNT(*) FROM time_entries WHERE start_time LIKE '2026-12-08%'").fetchone()[0]
+        connection.close()
+        self.assertEqual(count, len(all_entries))
+        self.assertTrue(last.startswith("2026-12-14"))
+        self.assertEqual(holiday, 0)
+
+        project = database.get_project("P001", TEST_DB)
+        self.assertEqual(project["budget"], 130000.0)
+        self.assertEqual(project["customer_street"], "Mariahilfer Straße 12")
+
+        # Second call: nothing is added twice
+        self.assertEqual(seed_data.add_new_entries(TEST_DB), 0)
 
 
 if __name__ == "__main__":

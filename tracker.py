@@ -8,6 +8,7 @@ The frontend (app.py) only calls functions from this file.
 from datetime import datetime, timedelta
 
 import database
+from seed_data import seed
 from calculations import (
     calculate_duration_hours, calculate_cost, calculate_invoice_totals,
     get_rate_for_role, check_budget_status, sum_costs_by,
@@ -27,6 +28,34 @@ def _get_person_and_rate(person_id, db_path):
 def _check_project(project_id, db_path):
     if database.get_project(project_id, db_path) is None:
         raise ValueError(f"Unknown project ID '{project_id}'.")
+
+
+# -----------------------------
+# Setup and master data
+# (app.py uses only this file, never database.py directly)
+# -----------------------------
+def prepare_database(db_path=database.DB_PATH):
+    """Create the tables. On the very first start also add the example data."""
+    database.create_tables(db_path)
+    if not database.get_persons(db_path):
+        seed(db_path)
+
+
+def get_persons(db_path=database.DB_PATH):
+    return database.get_persons(db_path)
+
+
+def get_person(person_id, db_path=database.DB_PATH):
+    return database.get_person(person_id, db_path)
+
+
+def get_projects(db_path=database.DB_PATH):
+    return database.get_projects(db_path)
+
+
+def get_role_names(db_path=database.DB_PATH):
+    """All role names in alphabetical order."""
+    return sorted(database.get_rates(db_path))
 
 
 # -----------------------------
@@ -113,6 +142,14 @@ def update_entry(entry_id, project_id, description, hours, billable=True,
 
 
 # -----------------------------
+# Delete entry
+# -----------------------------
+def delete_entry(entry_id, db_path=database.DB_PATH):
+    """Delete an entry. Returns True if it existed, otherwise False."""
+    return database.delete_entry(entry_id, db_path)
+
+
+# -----------------------------
 # Customer
 # -----------------------------
 def update_customer(project_id, customer, street="", zip_code="", city="", country="",
@@ -181,9 +218,14 @@ def get_project_summary(db_path=database.DB_PATH):
     return summary
 
 
-def get_role_summary(db_path=database.DB_PATH):
-    """Hours and costs per role."""
-    entries = get_entries_with_costs(db_path=db_path)
+def get_role_summary(project_id=None, months=None, db_path=database.DB_PATH):
+    """
+    Hours and costs per role, optionally only for one project and/or
+    some months (list like ['2026-11', '2026-12']).
+    """
+    entries = get_entries_with_costs(project_id=project_id, db_path=db_path)
+    if months is not None:
+        entries = [e for e in entries if get_month(e["start_time"]) in months]
     return sum_costs_by(entries, "role_name")
 
 
@@ -225,7 +267,7 @@ def get_monthly_summary(project_id=None, db_path=database.DB_PATH):
 
 def get_budget_overview(project_id=None, db_path=database.DB_PATH):
     """
-    Sold budget vs. already worked value, for all projects with a budget
+    Sold budget vs. actual costs, for all projects with a budget
     (or only one project).
     """
     projects = [p for p in get_project_summary(db_path) if p["budget"]]
@@ -233,11 +275,11 @@ def get_budget_overview(project_id=None, db_path=database.DB_PATH):
         projects = [p for p in projects if p["project_id"] == project_id]
 
     sold = sum(p["budget"] for p in projects)
-    worked = round(sum(p["cost"] for p in projects), 2)
+    actual_costs = round(sum(p["cost"] for p in projects), 2)
     return {
         "sold": sold,
-        "worked": worked,
-        "remaining": round(sold - worked, 2),
-        "share": calculate_budget_share(worked, sold),
-        "status": check_budget_status(worked, sold),
+        "actual_costs": actual_costs,
+        "remaining": round(sold - actual_costs, 2),
+        "share": calculate_budget_share(actual_costs, sold),
+        "status": check_budget_status(actual_costs, sold),
     }

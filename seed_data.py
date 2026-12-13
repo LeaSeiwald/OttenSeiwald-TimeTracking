@@ -39,11 +39,12 @@ PERSONS = [
 ]
 
 # project_id, name, customer, budget (EUR)
+# Budgets raised for the longer period (P002 stays exceeded on purpose)
 PROJECTS = [
-    ("P001", "Webshop Relaunch", "Muster GmbH", 95000.0),
+    ("P001", "Webshop Relaunch", "Muster GmbH", 130000.0),
     ("P002", "ERP Integration", "Beispiel AG", 65000.0),
-    ("P003", "Customer Portal App", "Alpen Versicherung", 80000.0),
-    ("P004", "Sales Dashboard", "Donau Handel KG", 60000.0),
+    ("P003", "Customer Portal App", "Alpen Versicherung", 115000.0),
+    ("P004", "Sales Dashboard", "Donau Handel KG", 85000.0),
     ("INT", "Internal Meetings", "Internal", None),
 ]
 
@@ -82,7 +83,10 @@ ACTIVITIES = {
 }
 
 START_DATE = date(2026, 8, 31)   # Monday
-END_DATE = date(2026, 11, 10)    # -> about 2.5 months
+END_DATE = date(2026, 12, 14)    # -> about 3.5 months
+OLD_END_DATE = date(2026, 11, 10)  # end of the first version of the example data
+# Public holidays without entries (only after OLD_END_DATE, so the old entries stay the same)
+HOLIDAYS = [date(2026, 12, 8)]
 
 
 def generate_entries():
@@ -93,7 +97,7 @@ def generate_entries():
 
     day = START_DATE
     while day <= END_DATE:
-        if day.weekday() < 5:  # Monday-Friday
+        if day.weekday() < 5 and day not in HOLIDAYS:  # Monday-Friday, no holidays
             for person_id, name, role in PERSONS:
                 if random.random() < 0.1:  # ~10 % absent (holiday, sick, ...)
                     continue
@@ -135,20 +139,59 @@ def seed(db_path=database.DB_PATH, with_entries=True):
         database.add_project(project_id, name, customer, budget, db_path)
 
     if with_entries:
-        # executemany inserts all rows at once -> much faster than one by one
-        rows = [(p, pr, d, format_datetime(s), format_datetime(e), h, r, b)
-                for p, pr, d, s, e, h, r, b in generate_entries()]
-        connection = database.get_connection(db_path)
-        connection.executemany(
-            """INSERT INTO time_entries
-               (person_id, project_id, description, start_time, end_time, hours, rate, billable)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-            rows,
-        )
-        connection.commit()
+        insert_entries(generate_entries(), db_path)
+
+
+def insert_entries(entries, db_path=database.DB_PATH):
+    """Insert a list of generated entries into the database."""
+    # executemany inserts all rows at once -> much faster than one by one
+    rows = [(p, pr, d, format_datetime(s), format_datetime(e), h, r, b)
+            for p, pr, d, s, e, h, r, b in entries]
+    connection = database.get_connection(db_path)
+    connection.executemany(
+        """INSERT INTO time_entries
+           (person_id, project_id, description, start_time, end_time, hours, rate, billable)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        rows,
+    )
+    connection.commit()
+    connection.close()
+
+
+def add_new_entries(db_path=database.DB_PATH):
+    """
+    Add only the example entries after OLD_END_DATE to an existing database
+    and set the new budgets. Customer names and addresses are not changed.
+    Same random seed -> the entries up to OLD_END_DATE are identical to the
+    existing ones, so only the new days are added. Returns the number of added entries.
+    """
+    first_day = OLD_END_DATE + timedelta(days=1)
+    connection = database.get_connection(db_path)
+    # The Monday jour fixe is in the example data every week -> marker for "already added"
+    existing = connection.execute(
+        "SELECT COUNT(*) FROM time_entries WHERE start_time >= ? AND description = ?",
+        (first_day.isoformat(), "Weekly jour fixe"),
+    ).fetchone()[0]
+    if existing:
         connection.close()
+        return 0  # already added -> do not add twice
+
+    for project_id, name, customer, budget in PROJECTS:
+        connection.execute("UPDATE projects SET budget = ? WHERE project_id = ?",
+                           (budget, project_id))
+    connection.commit()
+    connection.close()
+
+    new_entries = [entry for entry in generate_entries() if entry[3].date() >= first_day]
+    insert_entries(new_entries, db_path)
+    return len(new_entries)
 
 
 if __name__ == "__main__":
-    seed()
-    print("Example data added to", database.DB_PATH)
+    database.create_tables()
+    if database.get_persons():  # database already filled -> only add the new days
+        count = add_new_entries()
+        print(f"{count} new entries added to", database.DB_PATH)
+    else:
+        seed()
+        print("Example data added to", database.DB_PATH)

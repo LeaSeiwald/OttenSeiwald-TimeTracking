@@ -41,6 +41,7 @@ def format_datetime(dt):
     """Convert a datetime object into a string for the database."""
     return dt.strftime(DATETIME_FORMAT)
 
+
 # -----------------------------
 # Rates and costs
 # -----------------------------
@@ -115,6 +116,7 @@ def check_budget_status(used, budget):
         return "warning"
     return "ok"
 
+
 def calculate_budget_share(used, budget):
     """Return how many percent of the budget are used, e.g. 85.3. None if no budget."""
     if budget is None or budget <= 0:
@@ -128,6 +130,7 @@ def calculate_budget_share(used, budget):
 def get_month(datetime_text):
     """Return the month of a datetime string: '2026-11-10 09:00:00' -> '2026-11'."""
     return datetime_text[:7]
+
 
 if __name__ == "__main__":
     # Only runs when this file is executed directly
