@@ -18,7 +18,7 @@ DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 # Duration
 # -----------------------------
 def calculate_duration_minutes(start, end):
-    # Return the duration in full minutes. Every started minute counts (rounded up).
+    """Return the duration in full minutes. Every started minute counts (rounded up)."""
     if end < start:
         raise ValueError("End time must not be before start time.")
     seconds = (end - start).total_seconds()
@@ -26,18 +26,18 @@ def calculate_duration_minutes(start, end):
 
 
 def calculate_duration_hours(start, end):
-    # Return the duration in hours (rounded to 2 decimals), e.g. 1 minute = 0.02 h.
+    """Return the duration in hours (rounded to 2 decimals), e.g. 1 minute = 0.02 h."""
     minutes = calculate_duration_minutes(start, end)
     return round(minutes / 60, 2)
 
 
 def parse_datetime(text):
-    # Convert a string like '2026-11-10 09:00:00' into a datetime object.
+    """Convert a string like '2026-11-10 09:00:00' into a datetime object."""
     return datetime.strptime(text, DATETIME_FORMAT)
 
 
 def format_datetime(dt):
-    # Convert a datetime object into a string for the database.
+    """Convert a datetime object into a string for the database."""
     return dt.strftime(DATETIME_FORMAT)
 
 
@@ -45,14 +45,14 @@ def format_datetime(dt):
 # Rates and costs
 # -----------------------------
 def get_rate_for_role(role, rates):
-    # Return the hourly rate of a role from a dict like {'Developer': 90.0}.
+    """Return the hourly rate of a role from a dict like {'Developer': 90.0}."""
     if role not in rates:
         raise KeyError(f"No hourly rate defined for role '{role}'.")
     return rates[role]
 
 
 def calculate_cost(hours, rate):
-    # Return the cost of an entry: hours * hourly rate (rounded to 2 decimals).
+    """Return the cost of an entry: hours * hourly rate (rounded to 2 decimals)."""
     if hours < 0 or rate < 0:
         raise ValueError("Hours and rate must not be negative.")
     return round(hours * rate, 2)
@@ -62,7 +62,11 @@ def calculate_cost(hours, rate):
 # Invoice totals
 # -----------------------------
 def calculate_invoice_totals(entries):
-    #Calculate the totals of an invoice. entries: list of dicts, each with the keys 'hours' and 'rate'. Returns a dict with total_hours, net, vat and gross.
+    """
+    Calculate the totals of an invoice.
+    entries: list of dicts, each with the keys 'hours' and 'rate'.
+    Returns a dict with total_hours, net, vat and gross.
+    """
     total_hours = 0
     net = 0
     for entry in entries:
@@ -80,7 +84,10 @@ def calculate_invoice_totals(entries):
 
 
 def sum_costs_by(entries, key):
-    #Sum up hours and costs grouped by a key, e.g. 'project_id' or 'person_name'. Returns a dict like {'P001': {'hours': 5.0, 'cost': 450.0}}.
+    """
+    Sum up hours and costs grouped by a key, e.g. 'project_id' or 'person_name'.
+    Returns a dict like {'P001': {'hours': 5.0, 'cost': 450.0}}.
+    """
     result = {}
     for entry in entries:
         group = entry[key]
@@ -92,10 +99,13 @@ def sum_costs_by(entries, key):
 
 
 # -----------------------------
-# Budget 
+# Budget
 # -----------------------------
 def check_budget_status(used, budget):
-    #Return 'ok', 'warning' (>= 80 %) or 'exceeded' (> 100 %). Returns 'no budget' if the project has no budget.
+    """
+    Return 'ok', 'warning' (>= 80 %) or 'exceeded' (> 100 %).
+    Returns 'no budget' if the project has no budget.
+    """
     if budget is None or budget <= 0:
         return "no budget"
     share = used / budget
@@ -107,7 +117,7 @@ def check_budget_status(used, budget):
 
 
 def calculate_budget_share(used, budget):
-    #Return how many percent of the budget are used, e.g. 85.3. None if no budget.
+    """Return how many percent of the budget are used, e.g. 85.3. None if no budget."""
     if budget is None or budget <= 0:
         return None
     return round(used / budget * 100, 1)
@@ -117,7 +127,7 @@ def calculate_budget_share(used, budget):
 # Months
 # -----------------------------
 def get_month(datetime_text):
-    #Return the month of a datetime string: '2026-11-10 09:00:00' -> '2026-11'.
+    """Return the month of a datetime string: '2026-11-10 09:00:00' -> '2026-11'."""
     return datetime_text[:7]
 
 

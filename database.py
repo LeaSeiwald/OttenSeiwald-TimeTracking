@@ -11,14 +11,14 @@ DB_PATH = "timetracker.db"
 
 
 def get_connection(db_path=DB_PATH):
-    #Open a connection. row_factory lets us access columns by name: row['name'].
+    """Open a connection. row_factory lets us access columns by name: row['name']."""
     connection = sqlite3.connect(db_path)
     connection.row_factory = sqlite3.Row
     return connection
 
 
 def create_tables(db_path=DB_PATH):
-    #Create all tables if they do not exist yet.
+    """Create all tables if they do not exist yet."""
     connection = get_connection(db_path)
     connection.executescript("""
         CREATE TABLE IF NOT EXISTS roles (
@@ -95,7 +95,7 @@ def add_project(project_id, name, customer, budget=None, db_path=DB_PATH):
 
 def update_customer(project_id, customer, street, zip_code, city, country,
                     db_path=DB_PATH):
-    #Change the customer name and address of a project.
+    """Change the customer name and address of a project."""
     connection = get_connection(db_path)
     connection.execute(
         """UPDATE projects
@@ -109,7 +109,7 @@ def update_customer(project_id, customer, street, zip_code, city, country,
 
 
 def get_rates(db_path=DB_PATH):
-    #Return all rates as a dict: {'Developer': 90.0, ...}
+    """Return all rates as a dict: {'Developer': 90.0, ...}"""
     connection = get_connection(db_path)
     rows = connection.execute("SELECT role_name, hourly_rate FROM roles").fetchall()
     connection.close()
@@ -117,7 +117,7 @@ def get_rates(db_path=DB_PATH):
 
 
 def get_person(person_id, db_path=DB_PATH):
-    #Return one person as a dict, or None if the ID does not exist.
+    """Return one person as a dict, or None if the ID does not exist."""
     connection = get_connection(db_path)
     row = connection.execute(
         "SELECT * FROM persons WHERE person_id = ?", (person_id,)
@@ -154,7 +154,7 @@ def get_projects(db_path=DB_PATH):
 # -----------------------------
 def insert_entry(person_id, project_id, description, start_time, end_time, hours,
                  rate, billable=True, db_path=DB_PATH):
-    #Insert a time entry and return its new entry_id.
+    """Insert a time entry and return its new entry_id."""
     connection = get_connection(db_path)
     cursor = connection.execute(
         """INSERT INTO time_entries
@@ -169,7 +169,7 @@ def insert_entry(person_id, project_id, description, start_time, end_time, hours
 
 
 def finish_entry(entry_id, end_time, hours, db_path=DB_PATH):
-    #Set end time and hours of a running entry (used when the timer stops).
+    """Set end time and hours of a running entry (used when the timer stops)."""
     connection = get_connection(db_path)
     connection.execute(
         "UPDATE time_entries SET end_time = ?, hours = ? WHERE entry_id = ?",
@@ -180,7 +180,7 @@ def finish_entry(entry_id, end_time, hours, db_path=DB_PATH):
 
 
 def get_running_entry(person_id, db_path=DB_PATH):
-    #Return the running entry (end_time is empty) of a person, or None.
+    """Return the running entry (end_time is empty) of a person, or None."""
     connection = get_connection(db_path)
     row = connection.execute(
         "SELECT * FROM time_entries WHERE person_id = ? AND end_time IS NULL",
@@ -191,7 +191,10 @@ def get_running_entry(person_id, db_path=DB_PATH):
 
 
 def get_finished_entries(project_id=None, person_id=None, db_path=DB_PATH):
-    #Return all finished entries joined with person, role and project data. Optionally filtered by project and/or person.
+    """
+    Return all finished entries joined with person, role and project data.
+    Optionally filtered by project and/or person.
+    """
     sql = """
         SELECT e.*, p.name AS person_name, p.role_name,
                pr.name AS project_name, pr.customer
@@ -216,7 +219,7 @@ def get_finished_entries(project_id=None, person_id=None, db_path=DB_PATH):
 
 
 def get_entry(entry_id, db_path=DB_PATH):
-    #Return one entry as a dict, or None if the ID does not exist.
+    """Return one entry as a dict, or None if the ID does not exist."""
     connection = get_connection(db_path)
     row = connection.execute(
         "SELECT * FROM time_entries WHERE entry_id = ?", (entry_id,)
@@ -227,7 +230,7 @@ def get_entry(entry_id, db_path=DB_PATH):
 
 def update_entry(entry_id, project_id, description, end_time, hours, billable=True,
                  db_path=DB_PATH):
-    #Change project, description, end time, hours and billable of an entry.
+    """Change project, description, end time, hours and billable of an entry."""
     connection = get_connection(db_path)
     connection.execute(
         """UPDATE time_entries
@@ -240,7 +243,7 @@ def update_entry(entry_id, project_id, description, end_time, hours, billable=Tr
 
 
 def delete_entry(entry_id, db_path=DB_PATH):
-    #Delete an entry. Return True if it was deleted, False if the ID does not exist.
+    """Delete an entry. Return True if it was deleted, False if the ID does not exist."""
     connection = get_connection(db_path)
     cursor = connection.execute("DELETE FROM time_entries WHERE entry_id = ?", (entry_id,))
     connection.commit()

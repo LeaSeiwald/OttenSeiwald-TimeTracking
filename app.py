@@ -41,11 +41,16 @@ plt.rcParams.update({
     "grid.alpha": 0.3,
     "axes.axisbelow": True,
     "axes.titleweight": "bold",
-    "figure.constrained_layout.use": True, 
+    "figure.constrained_layout.use": True,
 })
 
 
 def show_chart(fig):
+    """
+    Show a chart always in exactly the same size (6 x 4 inch).
+    st.pyplot cuts away the empty border of each chart, so charts with long labels
+    or a pie chart would be shown bigger or smaller than the others.
+    """
     buffer = io.BytesIO()
     fig.savefig(buffer, format="png", dpi=200)
     plt.close(fig)
@@ -53,6 +58,12 @@ def show_chart(fig):
 
 
 def keep_bars_narrow(ax, count, min_slots, axis="x", reverse=False):
+    """
+    Reserve room for at least min_slots bars, so every bar has the same width
+    and a single bar (or a few bars) stays narrow and centered.
+    axis="x" for vertical bars, axis="y" for horizontal bars.
+    reverse=True shows the first bar on top.
+    """
     padding = (max(count, min_slots) - count) / 2
     low, high = -0.5 - padding, count - 0.5 + padding
     limits = (high, low) if reverse else (low, high)
@@ -67,7 +78,7 @@ def none_if_all(choice):
     return None if choice == "All" else choice
 
 
-tracker.prepare_database() 
+tracker.prepare_database()
 
 persons = tracker.get_persons()
 projects = tracker.get_projects()
@@ -161,15 +172,16 @@ if page == "Time tracking":
 elif page == "Entries":
 
     def reset_selection():
-        #Clear the selected row after an edit or delete. The table remembers the
-        #row number, not the entry -> otherwise the next entry would be selected.
-        #A new key creates a new table without a selection.
-       
+        """
+        Clear the selected row after an edit or delete. The table remembers the
+        row number, not the entry -> otherwise the next entry would be selected.
+        A new key creates a new table without a selection.
+        """
         st.session_state["table_version"] = st.session_state.get("table_version", 0) + 1
 
     @st.dialog("Edit Entry")
     def edit_dialog(entry):
-        #Pop-up window to change one entry (opened with the Edit button).
+        """Pop-up window to change one entry (opened with the Edit button)."""
         entry_id = int(entry["entry_id"])
         st.caption(f'Entry #{entry_id} – {entry["person_name"]} – {entry["start_time"]}')
         e_project = st.selectbox("Project", project_ids,
@@ -194,7 +206,7 @@ elif page == "Entries":
 
     @st.dialog("Delete Entry")
     def delete_dialog(entry):
-        #Pop-up window to confirm the deletion of one entry (opened with the Delete button).
+        """Pop-up window to confirm the deletion of one entry (opened with the Delete button)."""
         entry_id = int(entry["entry_id"])
         st.write(f"Do you really want to delete entry #{entry_id}?")
         st.caption(f'{entry["start_time"]} – {entry["person_name"]} – {entry["project_id"]}: '
@@ -279,7 +291,7 @@ elif page == "Invoice":
 
     @st.dialog("Edit Customer")
     def customer_dialog(project):
-        #Pop-up window to change the customer name and address of a project.
+        """Pop-up window to change the customer name and address of a project."""
         st.caption(f'Project {project["project_id"]} – {project["name"]}')
         c_name = st.text_input("Customer name", value=project["customer"])
         c_street = st.text_input("Street and number", value=project["customer_street"] or "")

@@ -190,7 +190,6 @@ class TestTracker(unittest.TestCase):
         with self.assertRaises(ValueError):
             tracker.update_customer("P001", "  ", db_path=TEST_DB)
 
-
     def test_prepare_database_adds_example_data_only_once(self):
         new_db = "test_prepare_timetracker.db"
         if os.path.exists(new_db):
@@ -201,6 +200,7 @@ class TestTracker(unittest.TestCase):
         self.assertTrue(count > 0)
         self.assertEqual(len(tracker.get_entries_with_costs(db_path=new_db)), count)
         os.remove(new_db)
+
 
 if __name__ == "__main__":
     unittest.main()

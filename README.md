@@ -48,10 +48,10 @@ Employees identify themselves with their **personal ID**, choose a **project**, 
 ## 2. What we did
 
 - **Layered architecture** with one responsibility per file (separation of concerns): user interface, business logic, pure calculations and data access are separated, so the logic is testable without a browser or the real database.
-- **Relational database** with four tables and an automatic **schema migration** (missing address columns are added to older databases without data loss).
+- **Relational database** with four tables (roles, persons, projects, time entries).
 - **Business rules and validation**: empty description, hours ≤ 0, unknown person/project/entry, a second running timer, editing a running timer, empty customer name (clear error messages instead of crashes).
 - **Example data generator** (`seed_data.py`)
-- **44 unit tests** (`unittest`) for durations, rates, costs, invoice totals and CSV, budget status, timer, manual entries, editing, deleting, migration and example data – each test uses its own temporary database.
+- **42 unit tests** (`unittest`) for durations, rates, costs, invoice totals and CSV, budget status, timer, manual entries, editing, deleting and example data – each test uses its own temporary database.
 
 ## 3. How it works
 
@@ -64,7 +64,7 @@ Employees identify themselves with their **personal ID**, choose a **project**, 
 | `calculations.py` | calculation | pure functions: duration, cost, VAT, budget share |
 | `database.py` | data access | all SQL statements (SQLite) |
 | `seed_data.py` | data | example data on first start |
-| `tests/` | quality | 43 unit tests |
+| `tests/` | quality | 42 unit tests (22 + 20) |
 
 ### Database (relational schema)
 
@@ -116,10 +116,11 @@ erDiagram
 ### Important notes 
 - Start the app with `streamlit run app.py`, not with `python app.py` or the Run button in VS Code.
 - The tests never touch `timetracker.db`; they create and delete their own temporary databases.
-- `python seed_data.py` adds example data to an existing database (only days that are still missing); it does not create duplicates.
+- The example data is added automatically on the first start (empty database). To start fresh: stop the app, delete `timetracker.db` and start the app again.
+- To look into `timetracker.db` in VS Code, the extension **SQLite Viewer** is recommended (optional, not a Python package).
 - CSV files use `;` as separator and `.` as decimal point.
 
-## 6. Project structure
+## 4. Project structure
 
 ```text
 timetracker/
@@ -132,6 +133,6 @@ timetracker/
 ├── .streamlit/config.toml    colour scheme
 ├── tests/
 │   ├── test_calculations.py  22 tests
-│   └── test_tracker.py       21 tests
+│   └── test_tracker.py       20 tests
 └── timetracker.db            database (created on first start)
 ```

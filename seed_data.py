@@ -1,8 +1,8 @@
 """
 seed_data.py
 Fill the database with example roles, persons, projects and time entries.
-Run once: python seed_data.py
-(Delete timetracker.db first if you want to start fresh.)
+app.py does this automatically on the first start (empty database).
+To start fresh: delete timetracker.db and start the app again.
 """
 
 import random
@@ -84,12 +84,12 @@ ACTIVITIES = {
 
 START_DATE = date(2026, 8, 31)   # Monday
 END_DATE = date(2026, 12, 14)    # -> about 3.5 months
-# Public holidays without entries 
+# Public holidays without entries
 HOLIDAYS = [date(2026, 12, 8)]
 
 
 def generate_entries():
-    #Create a list of realistic time entries (weekdays only).
+    """Create a list of realistic time entries (weekdays only)."""
     random.seed(42)  # same "random" data every time
     roles = dict(ROLES)
     entries = []
@@ -142,7 +142,7 @@ def seed(db_path=database.DB_PATH, with_entries=True):
 
 
 def insert_entries(entries, db_path=database.DB_PATH):
-    #Insert a list of generated entries into the database.
+    """Insert a list of generated entries into the database."""
     # executemany inserts all rows at once -> much faster than one by one
     rows = [(p, pr, d, format_datetime(s), format_datetime(e), h, r, b)
             for p, pr, d, s, e, h, r, b in entries]
@@ -155,6 +155,7 @@ def insert_entries(entries, db_path=database.DB_PATH):
     )
     connection.commit()
     connection.close()
+
 
 if __name__ == "__main__":
     database.create_tables()
