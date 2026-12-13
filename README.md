@@ -40,10 +40,10 @@ Employees identify themselves with their **personal ID**, choose a **project**, 
 
 | Page | What the user can do |
 |---|---|
-| ⏱️ **Time Tracking** | log in with personal ID · start/stop timer (live display h:mm:ss, one timer per person) · manual entry with date and hours · billable yes/no |
-| 📋 **Entries** | filter by project/person · total hours and costs · select a row to **edit** or **delete** (with confirmation) · CSV export |
-| 🧾 **Invoice** | invoice per project (optionally per person): customer with address, project, date, period, line items, **net, VAT 20 %, total** · edit customer · **Download time sheet (CSV)** · **Download invoice (CSV)**  |
-| 📊 **Dashboard** | filters by project and month · **Budget**: sold budget vs. actual costs with traffic-light status and 80 % warning · **Costs per Month**: stacked costs, cumulative budget use · **Hours and Cost by Role**: hours per project, hours by role, costs per role |
+|**Time Tracking** | log in with personal ID · start/stop timer (live display h:mm:ss, one timer per person) · manual entry with date and hours · billable yes/no |
+|**Entries** | filter by project/person · total hours and costs · select a row to **edit** or **delete** (with confirmation) · CSV export |
+|**Invoice** | invoice per project (optionally per person): customer with address, project, date, period, line items, **net, VAT 20 %, total** · edit customer · **Download time sheet (CSV)** · **Download invoice (CSV)**  |
+|**Dashboard** | filters by project and month · **Budget**: sold budget vs. actual costs with traffic-light status and 80 % warning · **Costs per Month**: stacked costs, cumulative budget use · **Hours and Cost by Role**: hours per project, hours by role, costs per role |
 
 ## 2. What we did
 
